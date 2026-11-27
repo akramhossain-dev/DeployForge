@@ -1,7 +1,6 @@
 'use client';
 
 import { FormEvent, useState, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { LockKeyhole, Rocket, ShieldCheck, ArrowLeft, Loader2 } from '@/components/icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,7 +11,6 @@ import { useAdminAuthStore } from '@/lib/store/useAdminAuthStore';
 const INPUT_STYLE = 'w-full rounded-md border border-[#1F1F1F] bg-[#000000] px-3 py-2.5 font-mono text-xs text-white outline-none transition-colors placeholder:text-[#666666] focus:border-[#333333]';
 
 export default function AdminLoginPage() {
-    const router = useRouter();
     const queryClient = useQueryClient();
     const { setAdminSession } = useAdminAuthStore();
     const [email, setEmail] = useState('');

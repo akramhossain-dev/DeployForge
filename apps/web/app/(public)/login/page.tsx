@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ArrowRight, Chrome, Github, Loader2, Rocket } from '@/components/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -29,7 +28,6 @@ export default function LoginPage() {
     const passwordRef = useRef<HTMLInputElement>(null);
     const { setSession } = useAuthStore();
     const auth        = useAuthSession();
-    const router      = useRouter();
     const queryClient = useQueryClient();
     const busy        = loading || googleLoading || githubLoading || auth.isLoading;
 
