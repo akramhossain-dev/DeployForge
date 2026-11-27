@@ -61,7 +61,7 @@ export default function AdminLoginPage() {
             setAdminSession(result);
             queryClient.setQueryData(['admin', 'me'], result.admin);
             const redirectUrl = new URLSearchParams(window.location.search).get('redirect') || '/admin';
-            router.replace(redirectUrl.startsWith('/') ? redirectUrl : '/admin');
+            window.location.assign(redirectUrl.startsWith('/') ? redirectUrl : '/admin');
         } catch (err: any) {
             setError(err.message || 'Admin login failed');
         } finally {

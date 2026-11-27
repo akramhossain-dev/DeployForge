@@ -36,9 +36,9 @@ export default function LoginPage() {
     useEffect(() => {
         if (!auth.isLoading && auth.isAuthenticated) {
             const redirect = new URLSearchParams(window.location.search).get('redirect') || '/dashboard';
-            router.replace(redirect.startsWith('/') ? redirect : '/dashboard');
+            window.location.assign(redirect.startsWith('/') ? redirect : '/dashboard');
         }
-    }, [auth.isAuthenticated, auth.isLoading, router]);
+    }, [auth.isAuthenticated, auth.isLoading]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -54,7 +54,7 @@ export default function LoginPage() {
             setSession(res);
             queryClient.setQueryData(['auth', 'me'], res.user);
             const redirect = new URLSearchParams(window.location.search).get('redirect') || '/dashboard';
-            router.push(redirect.startsWith('/') ? redirect : '/dashboard');
+            window.location.assign(redirect.startsWith('/') ? redirect : '/dashboard');
         } catch (err: any) {
             setError(err.message || 'Unable to sign in. Please verify your credentials.');
         } finally { setLoading(false); }
