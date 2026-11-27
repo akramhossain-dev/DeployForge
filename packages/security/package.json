@@ -11,13 +11,13 @@
     },
     "dependencies": {
         "@deployforge/shared": "workspace:*",
-        "argon2": "^0.45.1",
+        "argon2": "^0.45.2",
         "jsonwebtoken": "^9.0.3"
     },
     "devDependencies": {
         "@types/jsonwebtoken": "^9.0.10",
         "@types/node": "26.6.5",
-    "typescript": "^5.9.3",
-        "vitest": "^5.0.5"
+        "typescript": "^5.9.3",
+        "vitest": "^5.1.2"
     }
 }
