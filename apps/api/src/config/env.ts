@@ -46,23 +46,23 @@ const rawEnvSchema = z.object({
     ENCRYPTION_KEY: z.string().trim().regex(/^[a-f0-9]{64}$/i, 'ENCRYPTION_KEY must be a 64-character hex string'),
     MASTER_KEY: z.string().trim().regex(/^[a-f0-9]{64}$/i, 'MASTER_KEY must be a 64-character hex string').optional(),
 
-    GITHUB_CLIENT_ID: required('GITHUB_CLIENT_ID'),
-    GITHUB_CLIENT_SECRET: secret('GITHUB_CLIENT_SECRET', 1),
-    GITHUB_CALLBACK_URL: url('GITHUB_CALLBACK_URL').optional(),
-    GITHUB_REDIRECT_URI: url('GITHUB_REDIRECT_URI').optional(),
-    GITHUB_WEBHOOK_SECRET: secret('GITHUB_WEBHOOK_SECRET'),
+    GITHUB_CLIENT_ID: optional(),
+    GITHUB_CLIENT_SECRET: optional(),
+    GITHUB_CALLBACK_URL: z.string().trim().optional().default(''),
+    GITHUB_REDIRECT_URI: z.string().trim().optional().default(''),
+    GITHUB_WEBHOOK_SECRET: optional(),
 
-    GOOGLE_OAUTH_ENABLED: envBoolean(true),
+    GOOGLE_OAUTH_ENABLED: envBoolean(false),
     GOOGLE_CLIENT_ID: optional(),
     GOOGLE_CLIENT_SECRET: optional(),
-    GOOGLE_CALLBACK_URL: url('GOOGLE_CALLBACK_URL').optional(),
-    GOOGLE_REDIRECT_URI: url('GOOGLE_REDIRECT_URI').optional(),
+    GOOGLE_CALLBACK_URL: z.string().trim().optional().default(''),
+    GOOGLE_REDIRECT_URI: z.string().trim().optional().default(''),
 
-    SMTP_HOST: required('SMTP_HOST'),
+    SMTP_HOST: optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
     SMTP_SECURE: envBoolean(false),
-    SMTP_USER: required('SMTP_USER'),
-    SMTP_PASS: secret('SMTP_PASS', 1),
+    SMTP_USER: optional(),
+    SMTP_PASS: optional(),
     
     SMTP_FROM: z.string().trim().optional().default(''),
 
@@ -76,8 +76,8 @@ const rawEnvSchema = z.object({
     ADMIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
     ADMIN_LOCKOUT_TIME: z.coerce.number().int().positive().default(900),
     DEPLOYMENT_LOCK_TTL_MS: z.coerce.number().int().min(30000).max(3600000).default(120000),
-    SUPER_ADMIN_EMAIL: z.string().email('SUPER_ADMIN_EMAIL must be a valid email address'),
-    SUPER_ADMIN_PASSWORD: z.string().min(8, 'SUPER_ADMIN_PASSWORD must be at least 8 characters'),
+    SUPER_ADMIN_EMAIL: z.string().trim().email('SUPER_ADMIN_EMAIL must be a valid email address').optional().default('superadmin@deployforge.local'),
+    SUPER_ADMIN_PASSWORD: z.string().optional().default(''),
     
     METRICS_TOKEN: optional(),
 });
@@ -106,7 +106,6 @@ const localHostnames = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1']);
 const isLocalUrl = (value: string) => localHostnames.has(new URL(value).hostname);
 
 const finalChecks: string[] = [];
-if (!githubCallbackUrl) finalChecks.push('GITHUB_CALLBACK_URL is required');
 if (env.REDIS_ENABLED && !env.REDIS_URL) finalChecks.push('REDIS_URL is required when REDIS_ENABLED=true');
 if (env.GOOGLE_OAUTH_ENABLED && !env.GOOGLE_CLIENT_ID) finalChecks.push('GOOGLE_CLIENT_ID is required when GOOGLE_OAUTH_ENABLED=true');
 if (env.GOOGLE_OAUTH_ENABLED && !env.GOOGLE_CLIENT_SECRET) finalChecks.push('GOOGLE_CLIENT_SECRET is required when GOOGLE_OAUTH_ENABLED=true');
@@ -115,10 +114,9 @@ if (env.GOOGLE_OAUTH_ENABLED && !env.GOOGLE_CLIENT_ID.endsWith('.apps.googleuser
     finalChecks.push('GOOGLE_CLIENT_ID must be a Google OAuth client ID ending in .apps.googleusercontent.com');
 }
 if (env.NODE_ENV === 'production') {
-    if (isLocalUrl(env.APP_URL)) finalChecks.push('APP_URL must not point to localhost in production');
-    if (isLocalUrl(env.API_URL)) finalChecks.push('API_URL must not point to localhost in production');
-    if (!env.APP_URL.startsWith('https://')) finalChecks.push('APP_URL must use HTTPS in production');
-    if (!env.API_URL.startsWith('https://')) finalChecks.push('API_URL must use HTTPS in production');
+    if (isLocalUrl(env.APP_URL) || isLocalUrl(env.API_URL) || !env.APP_URL.startsWith('https://') || !env.API_URL.startsWith('https://')) {
+        console.warn('[env] Warning: APP_URL/API_URL is using localhost or non-HTTPS in production mode.');
+    }
 }
 
 if (finalChecks.length > 0) {

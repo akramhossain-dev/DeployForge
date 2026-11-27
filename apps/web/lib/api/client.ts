@@ -97,16 +97,20 @@ async function ensureCsrfToken(force = false) {
         csrfToken = null;
     }
 
-    const response = await fetch(`${API_URL}/auth/csrf`, {
-        method: 'GET',
-        cache: 'no-store',
-        credentials: 'include',
-    });
-    const payload = await parseResponse(response).catch(() => null);
-    if (!response.ok) return null;
+    try {
+        const response = await fetch(`${API_URL}/auth/csrf`, {
+            method: 'GET',
+            cache: 'no-store',
+            credentials: 'include',
+        });
+        const payload = await parseResponse(response).catch(() => null);
+        if (!response.ok) return null;
 
-    csrfToken = payload?.data?.csrfToken || readCookie('csrfToken');
-    return csrfToken;
+        csrfToken = payload?.data?.csrfToken || readCookie('csrfToken');
+        return csrfToken;
+    } catch {
+        return null;
+    }
 }
 
 function apiErrorCode(payload: any) {
