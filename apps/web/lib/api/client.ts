@@ -38,7 +38,6 @@ export type ApiResponse<T> = {
     message?: string;
 } & T;
 
-const API_URL = webConfig.apiUrl;
 const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 let csrfToken: string | null = null;
 
@@ -98,7 +97,7 @@ async function ensureCsrfToken(force = false) {
     }
 
     try {
-        const response = await fetch(`${API_URL}/auth/csrf`, {
+        const response = await fetch(`${webConfig.apiUrl}/auth/csrf`, {
             method: 'GET',
             cache: 'no-store',
             credentials: 'include',
@@ -137,7 +136,7 @@ async function request<T>(path: string, init: ApiRequestInit = {}, hasRetried = 
 
     let response: Response;
     try {
-        response = await fetch(`${API_URL}${path}`, {
+        response = await fetch(`${webConfig.apiUrl}${path}`, {
             ...fetchInit,
             headers,
             cache: 'no-store',
@@ -230,7 +229,9 @@ async function request<T>(path: string, init: ApiRequestInit = {}, hasRetried = 
 }
 
 export const api = {
-    baseUrl: API_URL,
+    get baseUrl() {
+        return webConfig.apiUrl;
+    },
     get: <T>(path: string, init?: ApiRequestInit) => request<T>(path, { ...init, method: 'GET' }),
     post: <T>(path: string, body?: unknown, init?: ApiRequestInit) =>
         request<T>(path, { ...init, method: 'POST', body: typeof FormData !== 'undefined' && body instanceof FormData ? body : body ? JSON.stringify(body) : undefined }),

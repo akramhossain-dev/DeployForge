@@ -1,6 +1,17 @@
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
 export const webConfig = {
-    apiUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
-} as const;
+    get apiUrl(): string {
+        if (
+            typeof window !== 'undefined' &&
+            !['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(rawApiUrl)
+        ) {
+            return '/api';
+        }
+        return rawApiUrl;
+    },
+};
 
 export function resolveWsUrl(path: string): string {
     const base = webConfig.apiUrl.replace(/\/+$/, '');
