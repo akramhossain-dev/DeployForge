@@ -32,5 +32,8 @@ docker-compose.override.yml
 
 .vscode/
 .idea/
-
+data/
 .turbo/
+.codex-build/
+output/pdf/
+tmp/

@@ -7,6 +7,7 @@ import type { IDisposable } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Server, Play, Square, Trash2, RefreshCw, Maximize2, Minimize2 } from '@/components/icons';
 import api from '@/lib/api/client';
+import { resolveWsUrl } from '@/lib/config/env';
 import type { Vps } from '@/lib/api/types';
 import clsx from 'clsx';
 
@@ -49,7 +50,7 @@ export function TerminalPanel({ vpsList = [], activeVps, onSelectVps }: Terminal
 
     const wsBaseUrl = useMemo(() => {
         if (!vpsId) return null;
-        return `${api.baseUrl.replace(/^http/, 'ws')}/terminal/${vpsId}`;
+        return resolveWsUrl(`/terminal/${vpsId}`);
     }, [vpsId]);
 
     useEffect(() => {

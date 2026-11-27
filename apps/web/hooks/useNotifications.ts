@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import api from '@/lib/api/client';
-import { webConfig } from '@/lib/config/env';
+import { resolveWsUrl } from '@/lib/config/env';
 import { useToastStore } from '@/lib/store/useToastStore';
 import type { AppNotification, NotificationListResponse, AlertSettings } from '@/lib/api/types';
 
@@ -142,8 +142,7 @@ export function useNotificationStream(enabled = true) {
     useEffect(() => {
         if (!enabled) return;
 
-        const base = webConfig.apiUrl.replace(/^http/, 'ws').replace(/\/$/, '');
-        const wsUrl = `${base}/ws/notifications`;
+        const wsUrl = resolveWsUrl('/ws/notifications');
         const socket = new WebSocket(wsUrl);
         socketRef.current = socket;
 

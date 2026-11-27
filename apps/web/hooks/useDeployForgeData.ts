@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import api from '@/lib/api/client';
 import { useAuthStore } from '@/lib/store/useAuthStore';
-import { webConfig } from '@/lib/config/env';
+import { resolveWsUrl } from '@/lib/config/env';
 import { useToastStore } from '@/lib/store/useToastStore';
 import { parseError } from '@/lib/utils/errorParser';
 import type {
@@ -386,7 +386,7 @@ export function useCreateUploadDeployment() {
 export function useDeleteDeployment() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (id: string) => api.delete<{ success: boolean }>(`/deployments/${id}`),
+        mutationFn: (id: string) => api.delete<{ success: boolean }>(`/deployments/${id}`, undefined, { timeoutMs: 60000 }),
         onSuccess: (_data, id) => {
             handleMutationSuccess('Deployment Deleted', 'Successfully stopped and removed the deployment.');
             queryClient.invalidateQueries({ queryKey: queryKeys.deployments });
@@ -511,8 +511,7 @@ export function useRollbackDeployment() {
 }
 
 function wsUrl(path: string) {
-    const base = webConfig.apiUrl.replace(/^http/, 'ws').replace(/\/$/, '');
-    return `${base}${path}`;
+    return resolveWsUrl(path);
 }
 
 export function useDeploymentLogStream(deploymentId?: string, enabled = true) {

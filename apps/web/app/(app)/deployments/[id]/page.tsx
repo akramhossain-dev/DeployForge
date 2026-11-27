@@ -730,8 +730,12 @@ export default function DeploymentDetailsPage() {
                             </button>
                             <button
                                 onClick={async () => {
-                                    await deleteDeployment.mutateAsync(id);
-                                    router.push('/deployments');
+                                    try {
+                                        await deleteDeployment.mutateAsync(id);
+                                        router.push('/deployments');
+                                    } catch {
+                                        setDeleteOpen(false);
+                                    }
                                 }}
                                 disabled={deleteDeployment.isPending}
                                 className="flex h-8 items-center justify-center gap-1 rounded border border-rose-900/40 bg-rose-950/40 px-3 font-semibold text-rose-300 hover:bg-rose-900/60"
