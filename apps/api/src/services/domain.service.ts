@@ -7,12 +7,83 @@ import { promisify } from 'util';
 import { Prisma } from '@deployforge/database';
 import { queueTLSVerification } from '../utils/queue';
 import { ReleaseService } from './release.service';
+import { DeploymentService } from './deployment.service';
+import { EnvironmentService } from './deployment/environment.service';
 
 const resolveA = promisify(dns.resolve4);
 const resolveCname = promisify(dns.resolveCname);
 const encryptionService = new EncryptionService(config.encryption.key);
 
 export class DomainService {
+    static async changeDomainAndRedeploy(
+        userId: string,
+        deploymentId: string,
+        domainName: string,
+        options: { syncEnvironment?: boolean; redeploy?: boolean; correlationId?: string } = {},
+    ) {
+        const requestedDeployment = await prisma.deployment.findFirst({
+            where: {
+                id: deploymentId,
+                OR: [
+                    { userId },
+                    { project: { OR: [
+                        { userId },
+                        { members: { some: { userId, role: { in: ['OWNER', 'ADMIN', 'DEVELOPER'] } } } },
+                    ] } },
+                ],
+            },
+            include: { project: { include: { activeRelease: true } } },
+        });
+        if (!requestedDeployment) throw domainError('domain_bind', 'Deployment not found', 'DEPLOYMENT_NOT_FOUND');
+
+        const sourceDeploymentId = requestedDeployment.project.activeRelease?.deploymentId || requestedDeployment.id;
+        const sourceDeployment = sourceDeploymentId === requestedDeployment.id
+            ? requestedDeployment
+            : await prisma.deployment.findUnique({
+                where: { id: sourceDeploymentId },
+                include: { project: { include: { activeRelease: true } } },
+            });
+        if (!sourceDeployment) throw domainError('domain_bind', 'Active deployment not found', 'DEPLOYMENT_NOT_FOUND');
+
+        const shouldRedeploy = options.redeploy !== false;
+        if (shouldRedeploy && sourceDeployment.sourceType !== 'github') {
+            throw domainError('domain_bind', 'Automatic redeployment is only supported for GitHub deployments', 'REDEPLOY_NOT_SUPPORTED');
+        }
+
+        const cleanDomain = normalizeDomain(domainName);
+        let deploymentEnv = EnvironmentService.getDecryptedEnv(sourceDeployment.env);
+        if (options.syncEnvironment !== false) {
+            deploymentEnv = EnvironmentService.syncDomainVariables(deploymentEnv, sourceDeployment.domain, cleanDomain);
+            await prisma.deployment.update({
+                where: { id: sourceDeployment.id },
+                data: {
+                    env: EnvironmentService.encryptEnv(deploymentEnv),
+                    preflightWarningsAccepted: false,
+                },
+            });
+        }
+
+        const domain = await this.attachDomain(userId, sourceDeployment.id, cleanDomain);
+        if (!shouldRedeploy) return { domain, deployment: null };
+
+        const deployment = await DeploymentService.deployProject(userId, {
+            type: 'github_repo',
+            projectId: sourceDeployment.projectId,
+            vpsId: sourceDeployment.vpsId,
+            branch: sourceDeployment.branch || sourceDeployment.project.branch || 'main',
+            skipWebhookRegistration: true,
+            domainName: cleanDomain,
+            env: deploymentEnv,
+            mode: sourceDeployment.mode === 'sandbox' ? 'sandbox' : 'production',
+            composeService: sourceDeployment.composeService || undefined,
+            composePort: sourceDeployment.composePort || undefined,
+            resourceTier: sourceDeployment.requestedResourceTier || undefined,
+            correlationId: options.correlationId,
+        });
+
+        return { domain, deployment };
+    }
+
     static async verifyDNS(domainName: string, expectedIp: string) {
         try {
             const addresses = await resolveA(domainName);

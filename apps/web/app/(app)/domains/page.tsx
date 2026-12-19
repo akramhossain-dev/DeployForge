@@ -16,11 +16,12 @@ import {
     Zap,
     Loader2
 } from '@/components/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { formatDate } from '@/components/ui';
 import {
-    useAttachDomain,
+    useChangeDomain,
     useDeployments,
     useDomains,
     useIssueSSL,
@@ -36,25 +37,35 @@ function AddDomainModal({
     open,
     onClose,
     deployments,
+    initialDeploymentId,
 }: {
     open: boolean;
     onClose: () => void;
-    deployments: { id: string; name?: string | null; vps?: { ipAddress?: string } | null }[];
+    deployments: { id: string; name?: string | null; sourceType?: string; project?: { id: string; name?: string | null } | null; vps?: { ipAddress?: string } | null }[];
+    initialDeploymentId?: string;
 }) {
-    const attach = useAttachDomain();
+    const router = useRouter();
+    const changeDomain = useChangeDomain();
     const [deploymentId, setDeploymentId] = useState('');
     const [domainName, setDomainName] = useState('');
+    const [syncEnvironment, setSyncEnvironment] = useState(true);
+    const [redeploy, setRedeploy] = useState(true);
+
+    useEffect(() => {
+        if (open) setDeploymentId(initialDeploymentId || '');
+    }, [initialDeploymentId, open]);
 
     function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
         if (!deploymentId || !domainName.trim()) return;
-        attach.mutate(
-            { deploymentId, domainName: domainName.trim() },
+        changeDomain.mutate(
+            { deploymentId, domainName: domainName.trim(), syncEnvironment, redeploy },
             {
-                onSuccess: () => {
+                onSuccess: ({ deployment }) => {
                     setDeploymentId('');
                     setDomainName('');
                     onClose();
+                    if (deployment) router.push(`/deployments/${deployment.id}`);
                 },
             }
         );
@@ -66,7 +77,7 @@ function AddDomainModal({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 font-mono text-xs">
             <div className="w-full max-w-md rounded-md border border-[#1F1F1F] bg-[#0A0A0A] p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-[#1F1F1F] pb-3">
-                    <h3 className="text-sm font-bold text-white">Attach Custom Domain</h3>
+                    <h3 className="text-sm font-bold text-white">Change Project Domain</h3>
                     <button onClick={onClose} className="text-[#666666] hover:text-white">✕</button>
                 </div>
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -84,11 +95,38 @@ function AddDomainModal({
                             {deployments.map((d) => (
                                 <option key={d.id} value={d.id}>
                                     {d.name || d.id.slice(0, 8)}
+                                    {d.project?.name ? ` — ${d.project.name}` : ''}
                                     {d.vps?.ipAddress ? ` — (${d.vps.ipAddress})` : ''}
                                 </option>
                             ))}
                         </select>
                     </div>
+
+                    <label className="flex cursor-pointer items-start gap-2 rounded border border-[#1F1F1F] bg-black p-3">
+                        <input
+                            type="checkbox"
+                            checked={syncEnvironment}
+                            onChange={(event) => setSyncEnvironment(event.target.checked)}
+                            className="mt-0.5"
+                        />
+                        <span>
+                            <strong className="block text-white">Sync application URL variables</strong>
+                            <span className="text-[11px] text-[#666666]">Updates existing APP_URL, API_URL, OAuth callback and old-domain URL values.</span>
+                        </span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-2 rounded border border-[#1F1F1F] bg-black p-3">
+                        <input
+                            type="checkbox"
+                            checked={redeploy}
+                            onChange={(event) => setRedeploy(event.target.checked)}
+                            className="mt-0.5"
+                        />
+                        <span>
+                            <strong className="block text-white">Redeploy now</strong>
+                            <span className="text-[11px] text-[#666666]">Creates a new release from the active deployment with the updated environment.</span>
+                        </span>
+                    </label>
 
                     <div>
                         <label className="block text-[10px] font-semibold uppercase text-[#666666] mb-1">
@@ -117,11 +155,11 @@ function AddDomainModal({
                         </button>
                         <button
                             type="submit"
-                            disabled={attach.isPending || !deploymentId || !domainName.trim()}
+                            disabled={changeDomain.isPending || !deploymentId || !domainName.trim()}
                             className="flex h-8 items-center gap-1 rounded border border-[#1F1F1F] bg-white px-4 font-semibold text-black hover:bg-[#E5E5E5] disabled:opacity-50"
                         >
-                            {attach.isPending ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
-                            <span>Attach Domain</span>
+                            {changeDomain.isPending ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
+                            <span>{redeploy ? 'Change & Redeploy' : 'Change Domain'}</span>
                         </button>
                     </div>
                 </form>
@@ -130,7 +168,7 @@ function AddDomainModal({
     );
 }
 
-function DomainCard({ domain }: { domain: Domain & { deployment?: any } }) {
+function DomainCard({ domain, onChangeDomain }: { domain: Domain & { deployment?: any }; onChangeDomain: (deploymentId: string) => void }) {
     const remove = useRemoveDomain();
     const issueSSL = useIssueSSL();
     const toggleHttps = useToggleAutoHttps();
@@ -344,6 +382,14 @@ function DomainCard({ domain }: { domain: Domain & { deployment?: any } }) {
                             )}
                         </div>
                         <button
+                            onClick={() => onChangeDomain(domain.deploymentId)}
+                            disabled={isDeleted}
+                            className="flex h-7 items-center gap-1 rounded border border-[#1F1F1F] bg-[#111111] px-2.5 text-xs text-white hover:bg-[#1A1A1A] disabled:opacity-50"
+                        >
+                            <Globe size={12} />
+                            <span>Change Domain</span>
+                        </button>
+                        <button
                             onClick={() => remove.mutate(domain.id)}
                             disabled={remove.isPending}
                             className="flex h-7 items-center gap-1 rounded border border-rose-900/40 bg-rose-950/20 px-2.5 text-xs text-rose-300 hover:bg-rose-900/30 disabled:opacity-50"
@@ -364,9 +410,12 @@ export default function DomainsPage() {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [addOpen, setAddOpen] = useState(false);
+    const [selectedDeploymentId, setSelectedDeploymentId] = useState<string | undefined>();
 
     const runningDeployments = useMemo(
-        () => (deployments.data || []).filter((d) => ['RUNNING', 'PAUSED'].includes(d.status)),
+        () => (deployments.data || []).filter(
+            (deployment) => ['RUNNING', 'PAUSED'].includes(deployment.status) && deployment.sourceType === 'github'
+        ),
         [deployments.data]
     );
 
@@ -466,6 +515,10 @@ export default function DomainsPage() {
                         <DomainCard
                             key={domain.id}
                             domain={domain}
+                            onChangeDomain={(deploymentId) => {
+                                setSelectedDeploymentId(deploymentId);
+                                setAddOpen(true);
+                            }}
                         />
                     ))}
                 </div>
@@ -486,8 +539,12 @@ export default function DomainsPage() {
 
             <AddDomainModal
                 open={addOpen}
-                onClose={() => setAddOpen(false)}
+                onClose={() => {
+                    setAddOpen(false);
+                    setSelectedDeploymentId(undefined);
+                }}
                 deployments={runningDeployments}
+                initialDeploymentId={selectedDeploymentId}
             />
         </div>
     );

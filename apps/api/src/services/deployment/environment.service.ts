@@ -9,6 +9,54 @@ import { runCommand } from './runner';
 const encryptionService = new EncryptionService(config.encryption.key);
 
 export class EnvironmentService {
+    static syncDomainVariables(
+        env: { version: number; files: Array<{ path: string; variables: Record<string, string> }> },
+        oldDomain: string | null | undefined,
+        newDomain: string,
+    ) {
+        const hostname = newDomain.trim().toLowerCase();
+        const previousHostname = oldDomain?.trim().toLowerCase() || null;
+        const appUrl = `https://${hostname}`;
+        const knownValues: Record<string, string> = {
+            APP_URL: appUrl,
+            NEXT_PUBLIC_APP_URL: appUrl,
+            FRONTEND_URL: appUrl,
+            NEXTAUTH_URL: appUrl,
+            AUTH_URL: appUrl,
+            BETTER_AUTH_URL: appUrl,
+            CORS_ORIGIN: appUrl,
+            API_URL: `${appUrl}/api`,
+            BACKEND_URL: `${appUrl}/api`,
+            GITHUB_CALLBACK_URL: `${appUrl}/api/auth/github/callback`,
+            GITHUB_REDIRECT_URI: `${appUrl}/api/auth/github/callback`,
+            GOOGLE_CALLBACK_URL: `${appUrl}/api/auth/google/callback`,
+            GOOGLE_REDIRECT_URI: `${appUrl}/api/auth/google/callback`,
+            DOMAIN: hostname,
+        };
+
+        return {
+            version: 2 as const,
+            files: env.files.map((file) => ({
+                path: file.path,
+                variables: Object.fromEntries(Object.entries(file.variables).map(([key, currentValue]) => {
+                    if (key in knownValues) return [key, knownValues[key]];
+                    if (!previousHostname) return [key, currentValue];
+
+                    try {
+                        const parsed = new URL(currentValue);
+                        if (parsed.hostname.toLowerCase() !== previousHostname) return [key, currentValue];
+                        parsed.hostname = hostname;
+                        parsed.port = '';
+                        parsed.protocol = 'https:';
+                        return [key, parsed.toString()];
+                    } catch {
+                        return [key, currentValue];
+                    }
+                })),
+            })),
+        };
+    }
+
     static decrypt(encryptedString: string) {
         const [iv, tag, content] = encryptedString.split(':');
         return encryptionService.decrypt({ iv, tag, content });

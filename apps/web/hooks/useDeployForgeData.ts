@@ -297,6 +297,26 @@ export function useAttachDomain() {
     });
 }
 
+export function useChangeDomain() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (payload: { deploymentId: string; domainName: string; syncEnvironment: boolean; redeploy: boolean }) =>
+            api.post<{ domain: Domain; deployment: Deployment | null }>('/domain/change', payload),
+        onSuccess: ({ deployment }) => {
+            handleMutationSuccess(
+                deployment ? 'Domain Change Queued' : 'Domain Changed',
+                deployment
+                    ? 'Domain and application URL variables were updated. A fresh deployment is now queued.'
+                    : 'The domain and application URL variables were updated successfully.'
+            );
+            queryClient.invalidateQueries({ queryKey: queryKeys.domains });
+            queryClient.invalidateQueries({ queryKey: queryKeys.deployments });
+            if (deployment) queryClient.invalidateQueries({ queryKey: queryKeys.deployment(deployment.id) });
+        },
+        onError: (err) => handleMutationError('Domain Change Failed', err),
+    });
+}
+
 export function useRemoveDomain() {
     const queryClient = useQueryClient();
     return useMutation({

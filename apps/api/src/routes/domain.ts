@@ -3,11 +3,16 @@ import { DomainService } from '../services/domain.service';
 import { z } from 'zod';
 import prisma from '@deployforge/database';
 import { verifyDomainOwnership } from '../utils/authz';
-import { sanitizeDomain } from '../utils/sanitizers';
+import { formatDeploymentResponse, sanitizeDomain } from '../utils/sanitizers';
 
 const attachDomainSchema = z.object({
     deploymentId: z.string().uuid({ message: 'Invalid deploymentId format' }),
     domainName: z.string().min(1, 'Domain name is required'),
+});
+
+const changeDomainSchema = attachDomainSchema.extend({
+    syncEnvironment: z.boolean().optional().default(true),
+    redeploy: z.boolean().optional().default(true),
 });
 
 const sslIssueParamsSchema = z.object({
@@ -66,6 +71,41 @@ export default async function domainRoutes(fastify: FastifyInstance) {
                 error: {
                     code: err.errorCode || 'DOMAIN_BIND_FAILED',
                     message: err.message || 'Domain binding failed',
+                    stage: err.stage || 'domain_bind',
+                },
+            });
+        }
+    });
+
+    fastify.post('/change', {
+        config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    }, async (request, reply) => {
+        try {
+            const { deploymentId, domainName, syncEnvironment, redeploy } = changeDomainSchema.parse(request.body);
+            const result = await DomainService.changeDomainAndRedeploy(request.user.id, deploymentId, domainName, {
+                syncEnvironment,
+                redeploy,
+                correlationId: request.id,
+            });
+            return {
+                success: true,
+                data: {
+                    domain: sanitizeDomain(result.domain),
+                    deployment: result.deployment ? formatDeploymentResponse(result.deployment) : null,
+                },
+            };
+        } catch (err: any) {
+            const status =
+                err.errorCode === 'DEPLOYMENT_NOT_FOUND' ? 404
+                : err.errorCode === 'DOMAIN_ALREADY_EXISTS' ? 409
+                : err.errorCode === 'UNAUTHORIZED' ? 403
+                : err.errorCode === 'REDEPLOY_NOT_SUPPORTED' ? 422
+                : err.statusCode || 400;
+            return reply.status(status).send({
+                success: false,
+                error: {
+                    code: err.errorCode || 'DOMAIN_CHANGE_FAILED',
+                    message: err.message || 'Domain change failed',
                     stage: err.stage || 'domain_bind',
                 },
             });
