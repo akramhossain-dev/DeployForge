@@ -24,10 +24,11 @@ overrides:
   '@fastify/busboy': 3.2.4
   baseline-browser-mapping: 2.11.32
   browserslist: 4.29.4
+  cross-spawn: 7.1.1
   deepmerge-ts: 8.0.2
   effect: '>=3.22.1 <4.0.0'
   fast-uri: 4.2.3
   lodash: 4.18.1
   mysql2: 3.24.6
   source-map-js: 1.2.2
-  ws: 8.22.0
+  ws: 8.23.0
