@@ -18,6 +18,10 @@ const changePasswordSchema = z.object({
     newPassword: strongPasswordSchema,
 });
 
+const setPasswordSchema = z.object({
+    newPassword: strongPasswordSchema,
+}).strict();
+
 const updatePreferencesSchema = z.object({
     emailDeployments: z.boolean().optional(),
     emailSecurity: z.boolean().optional(),
@@ -59,6 +63,20 @@ export default async function profileRoutes(fastify: FastifyInstance) {
         const body = changePasswordSchema.parse(request.body);
         await AccountService.changePassword(request.user.id, body, request.ip, request.headers['user-agent']);
         return { success: true, data: { message: 'Password updated successfully' } };
+    });
+
+    fastify.post('/set-password', {
+        config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+    }, async (request) => {
+        const { newPassword } = setPasswordSchema.parse(request.body);
+        await AccountService.setPassword(request.user.id, newPassword, request.ip, request.headers['user-agent']);
+        return {
+            success: true,
+            data: {
+                message: 'Password set successfully. Sign in again with your email and password.',
+                requiresReauthentication: true,
+            },
+        };
     });
 
     fastify.get('/preferences', {

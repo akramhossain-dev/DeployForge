@@ -7,10 +7,37 @@ import { useToastStore } from '@/lib/store/useToastStore';
 import type { AuditLog, UserSession as Session } from '@/lib/api/types';
 import { INPUT_STYLE } from '@/components/ui';
 import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/lib/store/useAuthStore';
+
+function validateNewPassword(password: string): string | null {
+    if (password.length < 6) return 'Password must be at least 6 characters long';
+    const weak = new Set(['password', 'password123', 'password1234', 'qwerty123456', 'letmein123456', 'admin123456', 'deployforge123']);
+    if (weak.has(password.toLowerCase()) || /(.)\1{5,}/.test(password) || /^(?:1234567890|0987654321)/.test(password)) {
+        return 'Password is too weak';
+    }
+    if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+        return 'Password must include uppercase, lowercase, number, and symbol characters';
+    }
+    return null;
+}
 
 export default function SecurityPage() {
     const router = useRouter();
     const addToast = useToastStore((state) => state.addToast);
+    const user = useAuthStore((state) => state.user);
+    const clearAuth = useAuthStore((state) => state.logout);
+    const hasLocalPassword = user?.connectedProviders
+        ? user.connectedProviders.local
+        : user?.provider === 'email';
+    const isOAuthAccount = Boolean(
+        user?.connectedProviders?.github
+        || user?.connectedProviders?.google
+        || user?.githubId
+        || user?.googleId
+        || user?.provider === 'github'
+        || user?.provider === 'google'
+    );
+    const isSettingFirstPassword = isOAuthAccount && !hasLocalPassword;
 
     const currentPasswordRef = useRef<HTMLInputElement>(null);
     const newPasswordRef = useRef<HTMLInputElement>(null);
@@ -84,7 +111,7 @@ export default function SecurityPage() {
         const errors: Record<string, string> = {};
         let isValid = true;
 
-        if (!currentPassword) {
+        if (!isSettingFirstPassword && !currentPassword) {
             errors.currentPassword = 'Current password is required';
             isValid = false;
         }
@@ -92,8 +119,14 @@ export default function SecurityPage() {
         if (!newPassword) {
             errors.newPassword = 'New password is required';
             isValid = false;
-        } else if (newPassword.length < 8) {
-            errors.newPassword = 'New password must be at least 8 characters long';
+        } else {
+            const passwordError = validateNewPassword(newPassword);
+            if (passwordError) errors.newPassword = passwordError;
+            if (passwordError) isValid = false;
+        }
+
+        if (!isSettingFirstPassword && newPassword === currentPassword) {
+            errors.newPassword = 'New password must be different from the current password';
             isValid = false;
         }
 
@@ -122,16 +155,26 @@ export default function SecurityPage() {
 
         setIsUpdating(true);
         try {
-            await api.post('/profile/change-password', {
-                currentPassword: currentPassword || undefined,
-                newPassword,
+            if (isSettingFirstPassword) {
+                await api.post('/profile/set-password', { newPassword });
+            } else {
+                await api.post('/profile/change-password', {
+                    currentPassword,
+                    newPassword,
+                });
+            }
+            await api.post('/auth/logout', {}).catch(() => undefined);
+            clearAuth();
+            addToast({
+                title: isSettingFirstPassword ? 'Password Set' : 'Password Changed',
+                description: 'Sign in again using your email and new password.',
+                severity: 'success',
             });
-            addToast({ title: 'Success', description: 'Password changed successfully', severity: 'success' });
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
             setPasswordErrors({});
-            await fetchAuditLogs(false);
+            router.replace('/login');
         } catch (err: any) {
             addToast({ title: 'Error', description: err.message || 'Failed to update password', severity: 'error' });
         } finally {
@@ -200,11 +243,19 @@ export default function SecurityPage() {
             <div className="rounded-md border border-[#1F1F1F] bg-[#0A0A0A] p-6">
                 <div className="flex items-center gap-2 border-b border-[#1F1F1F] pb-3 mb-4">
                     <KeyRound size={15} className="text-white" />
-                    <h3 className="text-sm font-semibold text-white">Change Account Password</h3>
+                    <h3 className="text-sm font-semibold text-white">
+                        {isSettingFirstPassword ? 'Set an Email Login Password' : 'Change Account Password'}
+                    </h3>
                 </div>
 
+                {isSettingFirstPassword && (
+                    <div className="mb-4 rounded border border-cyan-900/40 bg-cyan-950/20 p-3 text-xs text-cyan-200">
+                        Your OAuth email is <strong className="text-white">{user?.email}</strong>. Set a password to sign in with this email as well as GitHub or Google.
+                    </div>
+                )}
+
                 <form onSubmit={handleChangePassword} className="space-y-4">
-                    <div>
+                    {!isSettingFirstPassword && <div>
                         <label className="block text-[10px] font-mono font-semibold uppercase tracking-wider text-[#666666] mb-1">
                             Current Password
                         </label>
@@ -225,7 +276,7 @@ export default function SecurityPage() {
                         {passwordErrors.currentPassword && (
                             <p className="mt-1 text-xs font-mono text-rose-400">{passwordErrors.currentPassword}</p>
                         )}
-                    </div>
+                    </div>}
 
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -280,7 +331,7 @@ export default function SecurityPage() {
                             disabled={isUpdating}
                             className="flex h-8 items-center gap-2 rounded-md border border-[#1F1F1F] bg-white px-4 text-xs font-semibold text-black transition-colors hover:bg-[#E5E5E5] disabled:opacity-50"
                         >
-                            {isUpdating ? <Loader2 size={13} className="animate-spin" /> : <span>Update Password</span>}
+                            {isUpdating ? <Loader2 size={13} className="animate-spin" /> : <span>{isSettingFirstPassword ? 'Set Password' : 'Update Password'}</span>}
                         </button>
                     </div>
                 </form>

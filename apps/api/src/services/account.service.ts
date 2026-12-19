@@ -154,6 +154,37 @@ export class AccountService {
         await this.logAudit(userId, 'PASSWORD_CHANGE', 'User password successfully changed.', ip, ua);
     }
 
+    static async setPassword(userId: string, newPassword: string, ip?: string, ua?: string) {
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) throw publicError('Unable to set password', 404);
+        if (!user.email || !user.isVerified || (!user.githubId && !user.googleId)) {
+            throw Object.assign(publicError('A verified OAuth account is required to set a password', 403), {
+                errorCode: 'OAUTH_ACCOUNT_REQUIRED',
+            });
+        }
+        if (user.passwordHash) {
+            throw Object.assign(publicError('A password is already configured for this account', 409), {
+                errorCode: 'PASSWORD_ALREADY_SET',
+            });
+        }
+
+        PasswordService.assertStrong(newPassword);
+        const passwordHash = await PasswordService.hash(newPassword);
+        const updated = await prisma.user.updateMany({
+            where: { id: userId, passwordHash: null },
+            data: { passwordHash },
+        });
+        if (updated.count !== 1) {
+            throw Object.assign(publicError('A password is already configured for this account', 409), {
+                errorCode: 'PASSWORD_ALREADY_SET',
+            });
+        }
+
+        await CacheService.del(`user:profile:${userId}`);
+        await this.revokeAllSessions(userId, ip, ua);
+        await this.logAudit(userId, 'PASSWORD_SET', 'Local password enabled for OAuth account.', ip, ua);
+    }
+
     static async forgotPassword(email: string, ip?: string, ua?: string) {
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user) {
