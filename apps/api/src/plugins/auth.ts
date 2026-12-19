@@ -6,6 +6,7 @@ import prisma from '@deployforge/database';
 import crypto from 'crypto';
 import { apiError, parseCookies } from '../utils/http';
 import { CacheService } from '../services/cache.service';
+import { toAuthenticatedUser } from '../services/auth-user';
 
 declare module 'fastify' {
     interface FastifyRequest {
@@ -103,19 +104,14 @@ const authPlugin: FastifyPluginCallback = (fastify, _opts, done) => {
                 if (!user) return apiError(reply, 401, 'UNAUTHORIZED', 'Unauthorized');
 
                 const ttlSeconds = Math.max(0, Math.floor((new Date(activeSession.expiresAt).getTime() - Date.now()) / 1000));
+                user = toAuthenticatedUser(user);
                 await CacheService.set(cacheKey, { activeSession, user }, ttlSeconds);
             }
             if (user.status === 'SUSPENDED' || user.status === 'DISABLED') return apiError(reply, 403, 'FORBIDDEN', 'Forbidden');
 
-            const { passwordHash, ...safeUser } = user;
             request.user = {
-                ...safeUser,
+                ...toAuthenticatedUser(user),
                 sessionId: payload.sessionId,
-                connectedProviders: {
-                    google: Boolean(user.googleId),
-                    github: Boolean(user.githubId),
-                    local: Boolean(user.passwordHash),
-                },
             };
         } catch (err) {
             return apiError(reply, 401, 'UNAUTHORIZED', 'Unauthorized');

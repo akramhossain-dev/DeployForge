@@ -8,6 +8,7 @@ import { sha256, timingSafeEqualString } from '../utils/http';
 import { parseUserAgent } from '../utils/user-agent';
 import { logger } from '../utils/logger';
 import { CacheService } from './cache.service';
+import { toAuthenticatedUser } from './auth-user';
 
 const tokenService = new TokenService(config.auth.jwtSecret);
 const mailService = new MailService({
@@ -78,11 +79,11 @@ export class AuthService {
         });
 
         const cacheKey = `user-session:${user.id}:${sessionId}`;
-        const { passwordHash, ...safeUser } = user;
+        const authenticatedUser = toAuthenticatedUser(user);
         const ttlSeconds = 7 * 24 * 60 * 60; 
-        await CacheService.set(cacheKey, { activeSession, user: safeUser }, ttlSeconds);
+        await CacheService.set(cacheKey, { activeSession, user: authenticatedUser }, ttlSeconds);
 
-        return { user, accessToken, refreshToken };
+        return { user: authenticatedUser, accessToken, refreshToken };
     }
 
     static async register(email: string, password: string, name?: string) {
